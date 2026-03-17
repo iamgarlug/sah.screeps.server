@@ -1,0 +1,7 @@
+# CODEOWNERS
+# Defines who is responsible for reviewing changes to specific files.
+# Format: <pattern>  <owner>
+# Reference: https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners
+
+# Default owner for all files
+* @your-github-username

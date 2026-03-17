@@ -1,0 +1,56 @@
+# ============================================================
+# screeps-launcher configuration
+# Copy this file to config/config.yml and fill in values.
+# NEVER commit config.yml — it contains your Steam API key.
+#
+# Reference: https://github.com/screepers/screeps-launcher
+# ============================================================
+
+# Free Steam API key — no game purchase required.
+# Obtain at: https://steamcommunity.com/dev/apikey
+steamKey: "YOUR_FREE_STEAM_API_KEY_HERE"
+
+server:
+  # Password required for all clients connecting to this server.
+  password: "YOUR_SERVER_PASSWORD_HERE"
+
+  # Port the game server listens on. 21025 is the default.
+  port: 21025
+
+# ============================================================
+# Mods
+# Listed mods are automatically fetched from npm at startup.
+# Remove or comment out any you don't need.
+# ============================================================
+mods:
+  # Enables auth tokens (recommended — allows CLI bot deployment
+  # without a Steam client on the same machine).
+  - screepsmod-auth
+
+  # MongoDB storage backend (recommended for production).
+  # Remove to use the default LokiJS backend (db.json).
+  # - screepsmod-mongo
+
+  # Expose raw game object data via API (needed by screeps-grafana).
+  - screepsmod-admin-utils
+
+# ============================================================
+# NPC Bots
+# Optional: spawn AI-controlled bots that are not player-owned.
+# These run as background players and help populate the world.
+# ============================================================
+bots:
+  # simplebot:
+  #   username: simplebot
+  #   password: simplebot_password
+  #   cpu: 100
+  #   gcl: 1
+
+# ============================================================
+# Server Runners (advanced — usually leave as defaults)
+# ============================================================
+# runners:
+#   backend:
+#     restart: always
+#   engine:
+#     restart: always

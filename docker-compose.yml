@@ -1,0 +1,154 @@
+# ============================================================
+# Screeps Private Server — Full Stack
+#
+# Services:
+#   screeps-server   — Game server (screepers/screeps-launcher)
+#   influxdb         — Time-series database for telemetry
+#   grafana          — Dashboard UI
+#   screeps-grafana  — Stats bridge: reads Memory.stats → InfluxDB
+#
+# Usage:
+#   1. Copy .env.sample → .env and fill in values
+#   2. Copy config/config.yml.sample → config/config.yml and fill in values
+#   3. docker compose up -d
+#
+# References:
+#   screepers/screeps-launcher  https://github.com/screepers/screeps-launcher
+#   Docker Hub image            https://hub.docker.com/r/screepers/screeps-launcher
+#   screepers/screeps-grafana   https://github.com/screepers/screeps-grafana
+# ============================================================
+
+services:
+
+  # ----------------------------------------------------------
+  # Screeps game server
+  # ----------------------------------------------------------
+  screeps-server:
+    image: screepers/screeps-launcher:latest
+    container_name: screeps-server
+    restart: unless-stopped
+    ports:
+      # Bind to LAN IP only — prevents external access.
+      # Set LAN_IP in .env (e.g. 192.168.1.100).
+      # Use 0.0.0.0 ONLY for trusted/isolated environments.
+      - "${LAN_IP}:21025:21025"
+      # Steam query port (required by launcher)
+      - "${LAN_IP}:21026:21026"
+    volumes:
+      # Server config (steam API key, password, mods)
+      # screeps-launcher reads config from its working directory: /screeps/config.yml
+      - ./config/config.yml:/screeps/config.yml:ro
+      # Persistent server data (world state, accounts, etc.)
+      - screeps-data:/screeps
+    networks:
+      - screeps-net
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:21025/api/version"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+
+  # ----------------------------------------------------------
+  # InfluxDB — time-series database
+  # Version 1.8 is required by screeps-grafana.
+  # ----------------------------------------------------------
+  influxdb:
+    image: influxdb:1.8
+    container_name: screeps-influxdb
+    restart: unless-stopped
+    ports:
+      # Only bind to LAN — dashboards are LAN-only too.
+      - "${LAN_IP}:8086:8086"
+    volumes:
+      - influxdb-data:/var/lib/influxdb
+    environment:
+      - INFLUXDB_DB=${INFLUXDB_DB}
+      - INFLUXDB_ADMIN_USER=${INFLUXDB_ADMIN_USER}
+      - INFLUXDB_ADMIN_PASSWORD=${INFLUXDB_ADMIN_PASSWORD}
+      - INFLUXDB_USER=${INFLUXDB_USER}
+      - INFLUXDB_USER_PASSWORD=${INFLUXDB_USER_PASSWORD}
+      - INFLUXDB_HTTP_AUTH_ENABLED=true
+    networks:
+      - screeps-net
+
+  # ----------------------------------------------------------
+  # Grafana — dashboard visualization
+  # ----------------------------------------------------------
+  grafana:
+    image: grafana/grafana:latest
+    container_name: screeps-grafana-ui
+    restart: unless-stopped
+    ports:
+      - "${LAN_IP}:3000:3000"
+    volumes:
+      - grafana-data:/var/lib/grafana
+      # Auto-provision InfluxDB datasource
+      - ./config/grafana-datasource.yml:/etc/grafana/provisioning/datasources/datasource.yml:ro
+      # Auto-provision dashboard loader
+      - ./config/grafana-dashboard.yml:/etc/grafana/provisioning/dashboards/dashboard.yml:ro
+      # Pre-built dashboard JSON files
+      - ./dashboards:/var/lib/grafana/dashboards:ro
+    environment:
+      - GF_SECURITY_ADMIN_USER=${GRAFANA_ADMIN_USER}
+      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_ADMIN_PASSWORD}
+      # Allow embedding (useful for custom web dashboards later)
+      - GF_SECURITY_ALLOW_EMBEDDING=true
+      # Disable telemetry to Grafana Labs
+      - GF_ANALYTICS_REPORTING_ENABLED=false
+      # Pass InfluxDB credentials so grafana-datasource.yml env var substitution works
+      - INFLUXDB_USER=${INFLUXDB_USER}
+      - INFLUXDB_USER_PASSWORD=${INFLUXDB_USER_PASSWORD}
+    networks:
+      - screeps-net
+    depends_on:
+      - influxdb
+
+  # ----------------------------------------------------------
+  # screeps-grafana — stats bridge
+  # Reads Memory.stats from the game server each tick and
+  # writes metrics to InfluxDB.
+  #
+  # Setup: clone https://github.com/screepers/screeps-grafana
+  # and follow its README. Then uncomment this service and
+  # update the build path below.
+  #
+  # Reference: https://github.com/screepers/screeps-grafana
+  # ----------------------------------------------------------
+  # screeps-grafana:
+  #   build: ./screeps-grafana          # path to cloned repo
+  #   container_name: screeps-grafana-bridge
+  #   restart: unless-stopped
+  #   environment:
+  #     - SCREEPS_HOST=${SCREEPS_HOST}
+  #     - SCREEPS_USERNAME=${SCREEPS_USERNAME}
+  #     - SCREEPS_PASSWORD=${SCREEPS_PASSWORD}
+  #     - SCREEPS_TOKEN=${SCREEPS_TOKEN}
+  #     - INFLUXDB_HOST=http://influxdb:8086
+  #     - INFLUXDB_DB=${INFLUXDB_DB}
+  #     - INFLUXDB_USER=${INFLUXDB_USER}
+  #     - INFLUXDB_PASSWORD=${INFLUXDB_USER_PASSWORD}
+  #   networks:
+  #     - screeps-net
+  #   depends_on:
+  #     - screeps-server
+  #     - influxdb
+
+# ============================================================
+# Named volumes — persist data across container restarts.
+# To back up, export these volumes (see SETUP.md §11).
+# ============================================================
+volumes:
+  screeps-data:
+  influxdb-data:
+  grafana-data:
+
+# ============================================================
+# Private bridge network — containers talk to each other by
+# service name (e.g. "influxdb", "screeps-server").
+# Nothing outside this stack can reach services on this network
+# except through the bound ports above.
+# ============================================================
+networks:
+  screeps-net:
+    driver: bridge

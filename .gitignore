@@ -1,0 +1,20 @@
+# Secrets — never commit these
+.env
+config/config.yml
+
+# Server runtime data
+db/
+db.json
+*.log
+logs/
+
+# Node artifacts (if any local tooling is added)
+node_modules/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Editor
+.vscode/settings.json
+.idea/
